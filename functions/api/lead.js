@@ -40,6 +40,15 @@ export async function onRequestPost({ request, env }) {
   const back = (ok) => Response.redirect(new URL(ok ? "/?odeslano=1#poptavka" : "/?chyba=1#poptavka", request.url), 303);
   const reply = (data, status = 200) => (isForm ? back(data.success) : json(data, status));
 
+  // Jen z vlastního webu: formulář odeslaný z cizí stránky (spam přes cizí weby) odmítneme.
+  // Proti hromadnému spamu přímo na adresu pomáhá pravidlo Rate Limiting v Cloudflare (Security → WAF).
+  const origin = request.headers.get("Origin");
+  if (origin && origin !== "null") {
+    let same = false;
+    try { same = new URL(origin).host === new URL(request.url).host; } catch {}
+    if (!same) return reply({ success: false, message: "Forbidden" }, 403);
+  }
+
   let d;
   try {
     d = isForm ? Object.fromEntries(await request.formData()) : await request.json();
